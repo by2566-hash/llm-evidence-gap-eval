@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv*/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+.env
+.env.*
+/runs/
+/private/
+/step2/
+*.sqlite*
+*.db
+*.db-*
+*.zip
