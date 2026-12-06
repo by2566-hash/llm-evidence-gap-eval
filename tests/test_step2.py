@@ -2,6 +2,7 @@ import asyncio
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
@@ -22,6 +23,7 @@ from src.contracts import (
     Span,
     canonical,
 )
+from src.flash_pilot import PilotTransport
 from src.model import Config, HTTPTransport, Model
 from src.pipeline import METHODS, Runner, parse_stream, schedule
 from src.storage import Ledger
@@ -386,6 +388,81 @@ class Plumbing(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((call["stage"], call["cached"]), ("reader", cached))
             self.assertEqual(call["usage"]["total_tokens"], 123)
         self.assertEqual(len(wire.bodies), 2)
+
+    async def test_schedule_failure_allows_active_streams_to_settle_reservations(self):
+        # Simulate two streamed paths under PilotTransport where verify(p1) fails
+        # while Reader and sibling verify(p2) are still streaming, verifying reservations settle.
+        p1 = update(P, path_id="p1")
+        p2 = update(P, path_id="p2")
+
+        class TwoPathWire(FixtureTransport):
+            async def stream(self, config, body):
+                prompt = body["messages"][0]["content"]
+                if prompt.startswith("Read the context"):
+                    self.bodies.append(body)
+                    yield {"choices": [{"delta": {"content": p1.model_dump_json() + "\n"}}]}
+                    await asyncio.sleep(0.03)
+                    yield {"choices": [{"delta": {"content": p2.model_dump_json() + "\n"}}]}
+                    yield {
+                        "choices": [{"delta": {}, "finish_reason": "stop"}],
+                        "usage": {"prompt_tokens": 10, "completion_tokens": 20, "total_tokens": 30},
+                    }
+                    return
+                await asyncio.sleep(0.02)
+                yield {
+                    "choices": [{"delta": {"content": "{}"}}],
+                }
+                yield {
+                    "choices": [{"delta": {}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 5, "completion_tokens": 5, "total_tokens": 10},
+                }
+
+        db = File(self.tmp.name) / "budget.sqlite3"
+        pilot = PilotTransport(db, TwoPathWire())
+        model = Model(self.ledger, Config(), pilot)
+        model_calls = []
+
+        async def source():
+            chunks = model.chunks("reader", "Read the context", {"x": 1}, lines=True)
+            try:
+                async for item in parse_stream(chunks):
+                    yield item
+            finally:
+                if hasattr(chunks, "aclose"):
+                    await chunks.aclose()
+
+        async def check(p):
+            model_calls.append(p.path_id)
+            async for _ in model.chunks("walker", "Revoke", {"p": p.path_id}):
+                pass
+            if p.path_id == "p1":
+                raise ValueError("walker validation failed on p1")
+            return p
+
+        with self.assertRaises(ExceptionGroup) as exc:
+            await schedule(source(), check, "stream")
+        self.assertIn("walker validation failed on p1", str(exc.exception.exceptions[0]))
+        with closing(sqlite3.connect(db)) as conn:
+            amounts = [r[0] for r in conn.execute("SELECT amount FROM reservations").fetchall()]
+        # Neither Reader nor p1 Walker left an unsettled 321,772,800 ceiling reservation
+        self.assertTrue(amounts)
+        self.assertNotIn(321_772_800, amounts)
+
+    async def test_parse_stream_and_read_close_chunks_on_cancellation(self):
+        closed = []
+
+        async def slow_chunks():
+            try:
+                yield P.model_dump_json() + "\n"
+                await asyncio.sleep(10)
+            finally:
+                closed.append(True)
+
+        gen = parse_stream(slow_chunks())
+        first = await anext(gen)
+        self.assertEqual(first.path_id, P.path_id)
+        await gen.aclose()
+        self.assertEqual(closed, [True])
 
 
 if __name__ == "__main__":

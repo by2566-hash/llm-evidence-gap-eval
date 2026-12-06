@@ -230,3 +230,12 @@ class WalkerTarget(unittest.IsolatedAsyncioTestCase):
             stage = ledger.read("stage3_walker", rid)["data"]
             self.assertIn("root target", stage["checks"][0]["rejection"])
             self.assertIn("rejected", stage["reread_reviews"][0]["rejection"])
+
+    async def test_unchanged_graph_checked_falls_back_to_link_actions(self):
+        unchanged = Checked(path=P, revisions=())
+        result, record, requests = await self.run_combined(unchanged)
+        self.assertEqual(result.answer, "1998")
+        self.assertEqual(record["rejection"], "use link actions when the graph is unchanged")
+        self.assertEqual(record["path"], P.model_dump(mode="json"))
+        self.assertEqual(record["fallback_actions"], [])
+        self.assertEqual(requests, [])

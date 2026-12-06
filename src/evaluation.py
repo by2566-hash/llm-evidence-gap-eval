@@ -30,6 +30,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import random
+import re
 from pathlib import Path
 
 from .contracts import canonical, digest
@@ -41,6 +42,7 @@ CONDITIONS = ("complete", "incomplete", "repair-correct", "repair-ineffective")
 INSUFFICIENT = {"incomplete", "repair-ineffective"}
 METRICS = (
     "gap_id_strict",
+    "gap_id_strict_incomplete",
     "gap_id_recall",
     "selection_accuracy",
     "supported_recovery_oracle",
@@ -182,9 +184,9 @@ def human_decisions(approval_path, families, key_sha):
             positives = {
                 t.strip() for t in row["effective_option_ids"].split(",") if t.strip()
             }
-            if post and (not positives or len(positives) != 1):
+            if post and not positives:
                 raise ValueError(
-                    "four-choice tasks require one adjudicated effective option"
+                    "four-choice tasks require at least one adjudicated effective option"
                 )
             for reviewer in ("A", "B"):
                 needs = [("first_pass", "incomplete")]
@@ -205,7 +207,10 @@ def human_decisions(approval_path, families, key_sha):
                     ]
                     if phase == "first_pass" and (
                         row[reviewer + "_first_pass_id"] != link["review_id"]
-                        or rating["prior_exposure"].strip().upper() != "NO"
+                        or not re.fullmatch(
+                            r"NO(?:[\s,.;:，；：（(].*)?",
+                            rating["prior_exposure"].strip().upper(),
+                        )
                     ):
                         raise ValueError(
                             "first-pass identity or independence is unconfirmed"
@@ -263,6 +268,23 @@ def approved_families(families, decisions, split):
     return selected, groups
 
 
+def frozen_test_ids(families, *, blind_only=False):
+    """Translate approved uses into paid stages. Recovery includes its selector prerequisite."""
+    diagnosis, selection, recovery = [], [], []
+    for family in families:
+        uses = set(family["approved_uses"]) if not blind_only else set()
+        for cond in CONDITIONS:
+            if blind_only or "diagnosis:" + cond in uses:
+                diagnosis.append(family["case_ids"][cond])
+        inc = family["case_ids"]["incomplete"]
+        if blind_only or uses & {"selection", "recovery:selector"}:
+            selection.append(inc)
+        if blind_only or "recovery:selector" in uses:
+            recovery.append(inc)
+    return {"test_all_case_ids.txt": diagnosis, "test_incomplete_ids.txt": selection,
+            "test_selector_repair_ids.txt": recovery}
+
+
 @dataclass(frozen=True)
 class Event:
     status: str = "MISSING"
@@ -290,7 +312,7 @@ def record_stage(row, stage, mode):
 
 def arm_events(rows, method, selected, jobs):
     by_case = {cid: (f, cond) for f in selected for cond, cid in f["case_ids"].items()}
-    events, profiles, gap_settings = {}, set(), set()
+    events, profiles, gap_settings, allow_edits = {}, set(), set(), set()
     attempts = defaultdict(Counter)
     for row in rows:
         cid = row["case_id"]
@@ -306,6 +328,8 @@ def arm_events(rows, method, selected, jobs):
         if mode != "none" and cond != "incomplete":
             raise ValueError("post-seal task attached to an unplanned condition")
         profiles.add(row.get("profile"))
+        if "allow_edit" in row:
+            allow_edits.add(row["allow_edit"])
         if mode == "selector":
             gap_settings.add(row.get("with_gap"))
         option = (
@@ -372,7 +396,7 @@ def arm_events(rows, method, selected, jobs):
             if previous and previous.status == "ERROR" and state == "BLOCKED":
                 continue
             events[identity] = event
-    if len(profiles) > 1 or len(gap_settings) > 1:
+    if len(profiles) > 1 or len(gap_settings) > 1 or len(allow_edits) > 1:
         raise ValueError("mixed model profiles or selector settings within one arm")
     return (
         events,
@@ -380,6 +404,7 @@ def arm_events(rows, method, selected, jobs):
         {
             "profile": next(iter(profiles), None),
             "with_gap": next(iter(gap_settings), None),
+            "allow_edit": next(iter(allow_edits), None),
         },
     )
 
@@ -457,6 +482,8 @@ def score_arm(families, event_log, ratings):
                             strict = None if extra is None else not extra
                     values["gap_id_recall"][index] = recall
                     values["gap_id_strict"][index] = strict
+                    if cond == "incomplete":
+                        values["gap_id_strict_incomplete"][index] = strict
                 elif cond not in INSUFFICIENT and f["expected"][cond] == "ANSWER":
                     metric = "unnecessary_abstention_" + cond.replace("-", "_")
                     values[metric][index] = None if pending else abstained

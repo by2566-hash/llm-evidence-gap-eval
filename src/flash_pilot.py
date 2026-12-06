@@ -7,30 +7,64 @@ from argparse import Namespace
 from contextlib import closing
 from pathlib import Path
 
-from . import cli
-from .model import Config, HTTPTransport
+from .model import Config, HTTPTransport, load_dotenv
 
 PROJECT = Path(__file__).resolve().parent.parent
-OUT = PROJECT / "runs" / "flash_demo"
-CASE_ID = "demo-acorn"
-# Nanodollars per token, using peak, uncached Flash rates (2026-12-01).
+OUT = PROJECT / "runs" / "flash_pilot_01"
+CASE_ID = "5d04f8875bd9fa1477"
+# Nanodollars per token, using peak, uncached rates (2026-12-01).
 INPUT_RATE, OUTPUT_RATE = 300, 1200
 CONTEXT_LIMIT = 1_048_576
 CAP = 1_000_000_000
+MODEL_PRICING = {
+    "deepseek-flash": (300, 1200, 1_048_576),
+    "deepseek-v4-pro": (1320, 3960, 1_048_576),
+    "deepseek-chat": (300, 1200, 131_072),
+    "gpt-4o-2024-11-20": (2500, 10000, 128_000),
+}
 
 
-class PilotTransport:
-    def __init__(self, db, transport):
-        self.db = db
+class BudgetTransport:
+    def __init__(
+        self,
+        db,
+        transport,
+        *,
+        cap_nanodollars=CAP,
+        expected_config=None,
+        pricing=MODEL_PRICING,
+        max_concurrency=None,
+    ):
+        self.db = Path(db)
+        self.db.parent.mkdir(parents=True, exist_ok=True)
         self.transport = transport
-        with closing(sqlite3.connect(db)) as conn, conn:
+        self.cap_nanodollars = int(cap_nanodollars)
+        self.expected_config = expected_config
+        self.pricing = dict(pricing)
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS reservations (amount INTEGER NOT NULL)"
             )
-            used, = conn.execute("SELECT COALESCE(SUM(amount), 0) FROM reservations").fetchone()
-        ceiling = CONTEXT_LIMIT * INPUT_RATE + Config().max_tokens * OUTPUT_RATE
+            (used,) = conn.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM reservations"
+            ).fetchone()
+        ceiling = self.ceiling_for(expected_config or Config())
         # When only one full reservation fits, a Walker waits for the Reader's usage.
-        self.slots = asyncio.Semaphore(2 if CAP - used >= 2 * ceiling else 1)
+        auto_slots = 2 if self.cap_nanodollars - used >= 2 * ceiling else 1
+        if max_concurrency is not None:
+            if int(max_concurrency) < 1:
+                raise ValueError("max_concurrency must be >= 1")
+            auto_slots = min(auto_slots, int(max_concurrency))
+        self.slots = asyncio.Semaphore(auto_slots)
+
+    def rates_for(self, model_name):
+        if model_name not in self.pricing:
+            raise ValueError(f"unsupported model for budget pricing: {model_name}")
+        return self.pricing[model_name]
+
+    def ceiling_for(self, config):
+        input_rate, output_rate, context_limit = self.rates_for(config.model)
+        return context_limit * input_rate + config.max_tokens * output_rate
 
     def reserve(self, amount):
         with closing(sqlite3.connect(self.db)) as conn, conn:
@@ -38,23 +72,25 @@ class PilotTransport:
             (used,) = conn.execute(
                 "SELECT COALESCE(SUM(amount), 0) FROM reservations"
             ).fetchone()
-            if used + amount > CAP:
-                raise RuntimeError("Flash pilot budget cannot cover another request")
+            if used + amount > self.cap_nanodollars:
+                raise RuntimeError("Run budget cannot cover another request")
             return conn.execute(
                 "INSERT INTO reservations VALUES (?)", (amount,)
             ).lastrowid
 
     async def stream(self, config, body):
+        if self.expected_config is not None and config != self.expected_config:
+            raise ValueError("budget pricing requires the approved model configuration")
         if (
-            config != Config()
-            or body["model"] != "deepseek-flash"
-            or body["max_tokens"] != config.max_tokens
+            body.get("model") != config.model
+            or body.get("max_tokens") != config.max_tokens
         ):
-            raise ValueError("pilot pricing requires the approved Flash configuration")
+            raise ValueError("budget pricing requires matching model and max_tokens")
+        input_rate, output_rate, context_limit = self.rates_for(config.model)
+        ceiling = context_limit * input_rate + config.max_tokens * output_rate
         async with self.slots:
             # Reserve a full context, even on a short prompt. A crash, cancellation
             # or missing usage leaves the reservation in the same on-disk ledger.
-            ceiling = CONTEXT_LIMIT * INPUT_RATE + config.max_tokens * OUTPUT_RATE
             row = self.reserve(ceiling)
             usage = None
             async for packet in self.transport.stream(config, body):
@@ -64,12 +100,12 @@ class PilotTransport:
                 inp, out = usage.get("prompt_tokens"), usage.get("completion_tokens")
                 if (
                     type(inp) is int
-                    and 0 < inp <= CONTEXT_LIMIT
+                    and 0 < inp <= context_limit
                     and type(out) is int
                     and 0 < out <= config.max_tokens
                     and usage.get("total_tokens") == inp + out
                 ):
-                    settled = inp * INPUT_RATE + out * OUTPUT_RATE
+                    settled = inp * input_rate + out * output_rate
                     with closing(sqlite3.connect(self.db)) as conn, conn:
                         conn.execute(
                             "UPDATE reservations SET amount=? WHERE rowid=?",
@@ -77,11 +113,25 @@ class PilotTransport:
                         )
 
 
+class PilotTransport(BudgetTransport):
+    def __init__(self, db, transport):
+        super().__init__(
+            db,
+            transport,
+            cap_nanodollars=CAP,
+            expected_config=Config(),
+            pricing={"deepseek-flash": (INPUT_RATE, OUTPUT_RATE, CONTEXT_LIMIT)},
+        )
+
+
 async def run():
+    from . import cli
+
+    load_dotenv()
     cfg = Config()
     if not os.environ.get(cfg.key_env):
         raise SystemExit(
-            f"Set {cfg.key_env} in the run environment to start the example."
+            f"Set {cfg.key_env} in the run environment to start the approved pilot."
         )
     OUT.mkdir(parents=True, exist_ok=True)
     args = Namespace(
@@ -93,7 +143,7 @@ async def run():
         max_tokens=cfg.max_tokens,
         out=OUT,
         mode="stream",
-        cases=PROJECT / "examples/cases.jsonl",
+        cases=PROJECT / "step2/preview/blind/cases.jsonl",
         case_id=CASE_ID,
         method="all",
         from_stage2=None,

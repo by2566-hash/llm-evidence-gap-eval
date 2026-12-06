@@ -1,0 +1,19 @@
+Motivation
+
+When supplied documents do not contain enough evidence, a useful question-answering system should explain what information is missing. We ask whether these explanations identify a necessary missing fact and help select evidence that makes the question answerable. We focus on two-hop questions with one missing evidence link. An answer recalled from model knowledge will not count as supported by the documents. Our goal is to evaluate the accuracy and practical usefulness of gap explanations, with potential applications to document assistants that need to request additional information.
+
+Dataset
+
+We will curate a subset of MuSiQue (Trivedi et al., 2022), using its question decompositions and supporting-paragraph annotations. Each question family will contain complete evidence, incomplete evidence, and two repair conditions: adding the missing evidence or adding related but insufficient information. Initial inspection found ambiguous questions and redundant evidence, so inclusion will require checking the entire context. We will start with 30 reviewed families and aim for 150, split into 50 development and 100 test families, subject to screening yield. Related questions and their variants will remain in the same split. We will control paragraph counts, approximate lengths, and positions to reduce construction artifacts.
+
+Related Work
+
+Sufficient Context (Joren et al., 2025) distinguishes insufficient evidence from failures to use available evidence and motivates our answerability evaluation. Knowing What's Missing (Jain and Garimella, 2026) introduces Identify-then-Verify for information sufficiency, making it the closest methodological reference. MuSiQue provides composed questions and evidence annotations for studying multihop reasoning. Building on these studies, we will test whether a predicted gap corresponds to a necessary missing fact and improves evidence selection. We do not claim that decomposition or missing-information detection is new.
+
+Plan
+
+We will compare direct prompting for a gap explanation, structured checking of individual evidence links, and an adaptation of Identify-then-Verify, using the same language model. All methods will decide whether to answer and identify missing information when abstaining. To measure whether explanations help, a fixed evidence selector will choose from a small candidate pool with or without the predicted explanation. Correct and ineffective repairs will also be supplied separately to test whether the answering model responds appropriately to each.
+
+We will measure gap-identification accuracy, evidence-selection accuracy, supported-answer recovery after repair, unsupported-answer frequency, and unnecessary abstention on complete contexts. Answer correctness and contextual support will be scored separately. Two team members will independently review gap and support judgments, resolving disagreements together. We will report answer coverage alongside errors, compare methods at matched coverage where feasible, and estimate uncertainty by resampling question families. Prompts and any thresholds will be fixed using development data only. Token usage and latency will provide a practical cost comparison.
+
+In week one, we will validate the pilot data and annotation rubric; week two will establish baselines; week three will run repair experiments; and week four will focus on error analysis and writing. One member will lead data curation, one method implementation, and one evaluation, with shared annotation review. If screening yields too few examples, we will narrow the claims and report an exploratory study. Negative results can still show when plausible explanations fail to identify or repair the actual evidence gap.

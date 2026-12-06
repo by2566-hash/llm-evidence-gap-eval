@@ -8,7 +8,9 @@ import uuid
 from dataclasses import asdict
 from pathlib import Path
 
+from . import model as model_mod
 from .contracts import BlindCase, canonical, digest
+from .flash_pilot import BudgetTransport
 from .model import Config, Model
 from .pipeline import METHODS, VERSION, Runner
 from .storage import Ledger
@@ -30,6 +32,15 @@ async def main(args, *, transport=None):
     oracle_id = getattr(args, "oracle_option_id", None)
     if oracle_id is not None and (not args.pool or args.without_gap):
         raise ValueError("oracle repair requires --pool and excludes --without-gap")
+    selection_only = getattr(args, "selection_only", False)
+    if selection_only and (not args.pool or oracle_id is not None):
+        raise ValueError("selection-only requires a selector pool")
+    budget_db = getattr(args, "budget_db", None)
+    max_usd = getattr(args, "max_usd", None)
+    if (budget_db is None) != (max_usd is None):
+        raise ValueError("--budget-db and --max-usd must be provided together")
+    if max_usd is not None and max_usd <= 0:
+        raise ValueError("--max-usd must be positive")
     store = Ledger(args.out)
     cfg = Config(
         model=args.model,
@@ -39,6 +50,14 @@ async def main(args, *, transport=None):
         thinking=False if args.deepseek_settings else None,
         max_tokens=args.max_tokens,
     )
+    if transport is None and budget_db is not None:
+        transport = BudgetTransport(
+            budget_db,
+            model_mod.HTTPTransport(),
+            cap_nanodollars=int(round(max_usd * 1_000_000_000)),
+            expected_config=cfg,
+            max_concurrency=getattr(args, "max_concurrency", None),
+        )
     model = Model(store, cfg, transport=transport)
     runner = Runner(model)
     case = BlindCase.model_validate(by_id(args.cases, args.case_id))
@@ -64,13 +83,14 @@ async def main(args, *, transport=None):
             "selection": {
                 "status": "BLOCKED" if repair_mode == "selector" else "NOT_REQUESTED"
             },
-            "repair": {"status": "BLOCKED" if args.pool else "NOT_REQUESTED"},
+            "repair": {"status": "BLOCKED" if args.pool and not selection_only else "NOT_REQUESTED"},
         }
         record = dict(
             case_id=case.case_id,
             input_sha256=digest(case),
             method=method,
             profile=profile,
+            allow_edit=not args.revoke_only,
             attempt=uuid.uuid4().hex,
             started_at_ns=time.time_ns(),
             stages=stages,
@@ -109,10 +129,11 @@ async def main(args, *, transport=None):
                 if repair_mode == "selector":
                     record["selection"] = picked
                     stages["selection"]["status"] = "VALID"
-                stage = "repair"
-                answer = await runner.answer_selected(case, key)
-                record["repair"] = answer.model_dump(mode="json")
-                stages["repair"]["status"] = "VALID"
+                if not selection_only:
+                    stage = "repair"
+                    answer = await runner.answer_selected(case, key)
+                    record["repair"] = answer.model_dump(mode="json")
+                    stages["repair"]["status"] = "VALID"
             record["attempt_status"] = "VALID"
         except Exception as e:
             failed = True
@@ -153,6 +174,7 @@ if __name__ == "__main__":
         "--oracle-option-id",
         help="Inject this adjudicated pool option after sealing and run the same fixed answerer.",
     )
+    p.add_argument("--selection-only", action="store_true")
     p.add_argument("--without-gap", action="store_true")
     p.add_argument("--model", default="deepseek-flash")
     p.add_argument("--base-url", default="https://api.deepseek.com")
@@ -162,7 +184,14 @@ if __name__ == "__main__":
         "--deepseek-settings", action=argparse.BooleanOptionalAction, default=True
     )
     p.add_argument("--max-tokens", type=int, default=6000)
+    p.add_argument("--budget-db", type=Path)
+    p.add_argument("--max-usd", type=float)
+    p.add_argument("--max-concurrency", type=int, default=None)
     args = p.parse_args()
+    if (args.budget_db is None) != (args.max_usd is None):
+        p.error("--budget-db and --max-usd must be provided together")
+    if args.max_usd is not None and args.max_usd <= 0:
+        p.error("--max-usd must be positive")
     if args.from_stage2 and args.method != "combined":
         p.error("--from-stage2 requires --method combined")
     if args.oracle_option_id is not None and (not args.pool or args.without_gap):

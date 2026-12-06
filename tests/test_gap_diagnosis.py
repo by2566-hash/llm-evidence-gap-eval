@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 from src.closure import close
-from src.contracts import Diagnosis, Node, digest
+from src.contracts import BlindCase, Checked, Diagnosis, Link, Node, Span, digest
 from src.model import Config, Model
 from src.pipeline import Runner, typed
 from src.storage import Ledger
@@ -134,3 +134,160 @@ class GapDiagnosisTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaisesRegex(ValueError, "three-part"):
             await typed(OldWire(), "direct", "Use the source", {}, Diagnosis)
+
+    def test_sylvester_gap_leakage_scrubs_rejected_and_revoked_candidates(self):
+        sylvester = BlindCase(
+            case_id="sylvester",
+            question="What version of Latin was used in the era of the king who united the tribes in the 9th century?",
+            sentences=(
+                Span(id="P6.S5", text="Charlemagne (Karl der Große) united the tribes in the 9th century."),
+                Span(id="P14.S1", text="The surname Sylvester originates from the Latin language."),
+                Span(id="P15.S1", text="Medieval Latin was used in literature of the later period."),
+                Span(id="P16.S1", text="Late Latin and Old Latin preceded later developments."),
+            ),
+        )
+        n_lang = Node(id="lang", kind="LOOKUP", claim="Origin language of the surname Sylvester")
+        n_king = Node(id="king", kind="LOOKUP", claim="King who united the tribes in the 9th century")
+        n_ver = Node(
+            id="version",
+            kind="LOOKUP",
+            claim="The version of Latin used in the era of Charlemagne was Medieval Latin.",
+            evidence_needed="A source naming the version of Latin used in Charlemagne's era (e.g., Medieval Latin, Late Latin).",
+            requires=("lang", "king"),
+        )
+        n_root = Node(
+            id="root",
+            kind="AND",
+            claim="Version of Latin used in that king's era",
+            children=("lang", "king", "version"),
+            result_from="version",
+        )
+        links = (
+            Link(node="lang", verdict="SUPPORTS", value="Latin", span="P14.S1", quote="Latin"),
+            Link(
+                node="king",
+                verdict="SUPPORTS",
+                value="Charlemagne (Karl der Große)",
+                span="P6.S5",
+                quote="Charlemagne (Karl der Große)",
+            ),
+            Link(
+                node="version",
+                verdict="TRAP_REJECTED",
+                trap="WRONG_ENTITY",
+                value="Medieval Latin",
+                span="P15.S1",
+                quote="Medieval Latin",
+                bindings={"lang": "Latin", "king": "Charlemagne (Karl der Große)"},
+                target=True,
+            ),
+            Link(
+                node="version",
+                verdict="REFUTES",
+                value="Old Latin",
+                span="P16.S1",
+                quote="Old Latin",
+                bindings={"lang": "Latin", "king": "Charlemagne (Karl der Große)"},
+            ),
+        )
+        d = close(
+            sylvester,
+            [path(n_lang, n_king, n_ver, n_root, links=links)],
+            blocked_values=("Late Latin",),
+        )
+        self.assertEqual(d.decision, "ABSTAIN")
+        rendered = json.dumps(d.model_dump(mode="json"), ensure_ascii=False)
+        for leaked in ("Medieval Latin", "Late Latin", "Old Latin", "e.g."):
+            self.assertNotIn(leaked, rendered)
+        facts = {f.statement for f in d.gap_detail.known_facts}
+        self.assertIn("Origin language of the surname Sylvester = Latin", facts)
+        self.assertIn(
+            "King who united the tribes in the 9th century = Charlemagne (Karl der Große)",
+            facts,
+        )
+
+    def test_upstream_blocked_supports_value_is_scrubbed_from_gap(self):
+        n_first = Node(id="first", kind="LOOKUP", claim="First unresolved entity")
+        n_second = Node(
+            id="second",
+            kind="LOOKUP",
+            claim="Attribute of LeakedEntity",
+            evidence_needed="Source for LeakedEntity (e.g., LeakedValue)",
+            requires=("first",),
+        )
+        blocked_link = Link(
+            node="second",
+            verdict="SUPPORTS",
+            value="LeakedEntity",
+            span="P1.S1",
+            quote="Acorn was registered in 1998.",
+            bindings={"first": "Missing"},
+        )
+        d = close(CASE, [path(n_first, n_second, links=(blocked_link,), root="second")])
+        self.assertEqual(d.decision, "ABSTAIN")
+        rendered = json.dumps(d.model_dump(mode="json"), ensure_ascii=False)
+        self.assertNotIn("LeakedEntity", rendered)
+        self.assertNotIn("LeakedValue", rendered)
+        self.assertNotIn("e.g.", rendered)
+
+    async def test_runner_revoke_scrubs_revoked_candidate_from_sealed_gap(self):
+        revoked_link = update(
+            E,
+            value="LeakedGuess",
+            span="P1.S1",
+            quote="Acorn was registered in 1998.",
+        )
+        polluted_node = update(
+            N,
+            claim="Acorn registration year is LeakedGuess",
+            evidence_needed="Source confirming LeakedGuess (e.g., LeakedGuess)",
+        )
+        polluted_path = path(polluted_node, links=(revoked_link,), root=N.id)
+
+        class RevokeWire(FixtureTransport):
+            async def stream(self, config, body):
+                prompt = body["messages"][0]["content"]
+                if prompt.startswith("List sufficient"):
+                    value = {"paths": [polluted_path.graph.model_dump()]}
+                elif prompt.startswith("Read the context"):
+                    value = polluted_path.model_dump()
+                elif prompt.startswith(("Revoke", "Only remove")):
+                    value = {
+                        "actions": [
+                            {
+                                "index": 0,
+                                "node": N.id,
+                                "span": "P1.S1",
+                                "action": "REVOKE",
+                                "reason": "wrong guess",
+                            }
+                        ]
+                    }
+                elif prompt.startswith("Read the original evidence"):
+                    value = {"additions": []}
+                else:
+                    async for pkt in super().stream(config, body):
+                        yield pkt
+                    return
+                self.bodies.append(body)
+                from src.contracts import canonical
+
+                yield {
+                    "choices": [
+                        {
+                            "delta": {"content": canonical(value)},
+                            "finish_reason": "stop",
+                        }
+                    ]
+                }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Ledger(tmp)
+            runner = Runner(Model(ledger, Config(model="fixture", release_tag="1"), RevokeWire()))
+            rid, d = await runner.run(CASE, "combined", allow_edit=False)
+            sealed = ledger.open_seal(rid, CASE)
+            self.assertEqual(sealed, d)
+            self.assertEqual(sealed.decision, "ABSTAIN")
+            rendered = json.dumps(sealed.model_dump(mode="json"), ensure_ascii=False)
+            self.assertNotIn("LeakedGuess", rendered)
+            self.assertNotIn("e.g.", rendered)

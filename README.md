@@ -39,3 +39,5 @@ The evaluation modules compare complete, incomplete, effective-repair, and ineff
 ## Review workflow
 
 Each reviewer gets an individual packet and sends the completed form directly to the adjudicator. Keep blind inputs, follow-up materials, answer keys, completed ratings, model traces, and credentials in local or adjudicator-controlled storage. Use this repository to discuss methods and report aggregate progress.
+
+See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md) for current project progress and the 3-round blind review workflow, and [Pre_Test_Protocol_Amendment_20261206.md](Pre_Test_Protocol_Amendment_20261206.md) for the pre-registered frozen SHA-256 artifact commitments.

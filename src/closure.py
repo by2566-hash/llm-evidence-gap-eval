@@ -23,17 +23,101 @@ class State:
     gaps: tuple = ()
 
 
+MONTHS = {
+    "jan": 1,
+    "january": 1,
+    "feb": 2,
+    "february": 2,
+    "mar": 3,
+    "march": 3,
+    "apr": 4,
+    "april": 4,
+    "may": 5,
+    "jun": 6,
+    "june": 6,
+    "jul": 7,
+    "july": 7,
+    "aug": 8,
+    "august": 8,
+    "sep": 9,
+    "sept": 9,
+    "september": 9,
+    "oct": 10,
+    "october": 10,
+    "nov": 11,
+    "november": 11,
+    "dec": 12,
+    "december": 12,
+}
+
+
+def parse_date_parts(value: str) -> tuple[int, int | None, int | None] | None:
+    text = " ".join(value.strip().split())
+    if m := re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", text):
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        date(y, mo, d)
+        return (y, mo, d)
+    if m := re.fullmatch(r"(\d{1,2})\s+([A-Za-z]+)\.?\s*,?\s*(\d{4})", text):
+        mo = MONTHS.get(m.group(2).casefold())
+        if mo is not None:
+            y, d = int(m.group(3)), int(m.group(1))
+            date(y, mo, d)
+            return (y, mo, d)
+    if m := re.fullmatch(r"([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})", text):
+        mo = MONTHS.get(m.group(1).casefold())
+        if mo is not None:
+            y, d = int(m.group(3)), int(m.group(2))
+            date(y, mo, d)
+            return (y, mo, d)
+    if m := re.fullmatch(r"([A-Za-z]+)\.?\s+(\d{4})", text):
+        mo = MONTHS.get(m.group(1).casefold())
+        if mo is not None:
+            return (int(m.group(2)), mo, None)
+    if m := re.fullmatch(r"(\d{4})", text):
+        return (int(m.group(1)), None, None)
+    return None
+
+
+def compare_dates(
+    a: tuple[int, int | None, int | None], b: tuple[int, int | None, int | None]
+) -> int | None:
+    if a[0] != b[0]:
+        return -1 if a[0] < b[0] else 1
+    if a[1] is None or b[1] is None:
+        return None
+    if a[1] != b[1]:
+        return -1 if a[1] < b[1] else 1
+    if a[2] is None or b[2] is None:
+        return None
+    if a[2] != b[2]:
+        return -1 if a[2] < b[2] else 1
+    return 0
+
+
 def derive(node, values):
+    try:
+        parsed_dates = [parse_date_parts(v) for v in values]
+    except ValueError:
+        parsed_dates = [None for _ in values]
     if node.op == "equal":
+        if (
+            len(parsed_dates) == 2
+            and all(p is not None and p[2] is not None for p in parsed_dates)
+        ):
+            return str(parsed_dates[0] == parsed_dates[1]).lower()
         return str(norm(values[0]) == norm(values[1])).lower()
     try:
-        if node.op == "earlier" and all(
-            re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) for v in values
+        if node.op in ("earlier", "greater") and len(parsed_dates) == 2 and all(
+            p is not None for p in parsed_dates
         ):
-            dates = [date.fromisoformat(v) for v in values]
-            return (
-                node.labels[dates.index(min(dates))] if dates[0] != dates[1] else None
-            )
+            # Only treat pure 4-digit strings as dates if at least one has a month/day,
+            # otherwise fall through to numeric comparison (which gives identical ordering).
+            if any(p[1] is not None for p in parsed_dates):
+                cmp = compare_dates(parsed_dates[0], parsed_dates[1])
+                if cmp is None or cmp == 0:
+                    return None
+                pick_first = (cmp < 0) if node.op == "earlier" else (cmp > 0)
+                return node.labels[0 if pick_first else 1]
         if not all(
             re.fullmatch(r"[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?", v)
             for v in values
@@ -180,7 +264,7 @@ def evaluate(case, path):
     return root, target_refutations, root.status == "CONFLICTED", states
 
 
-def close(case, paths):
+def close(case, paths, *, blocked_values=()):
     paths = tuple(paths)
     if not paths:
         raise ValueError("empty proof set")
@@ -207,7 +291,9 @@ def close(case, paths):
         for v in values
         for s in refuted.get(v, [])
     )
-    details = describe_gap(case, paths, evaluations, conflict)
+    details = describe_gap(
+        case, paths, evaluations, conflict, blocked_values=blocked_values
+    )
     refs.update(s for fact in details.known_facts for s in fact.citations)
     return Diagnosis(
         decision="ABSTAIN",

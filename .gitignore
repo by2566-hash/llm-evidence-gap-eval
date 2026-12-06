@@ -1,15 +1,35 @@
-__pycache__/
-*.py[cod]
-.venv*/
-.pytest_cache/
-.ruff_cache/
-.DS_Store
+# Secrets & local environment
 .env
-.env.*
-/runs/
-/private/
-/step2/
-*.sqlite*
-*.db
-*.db-*
+.env*
+.venv*/
+__pycache__/
+*.pyc
+*.pyo
+.ruff_cache/
+.pytest_cache/
+.DS_Store
+
+# Blind-review sensitive datasets, packets, keys & curation IDs (strictly excluded until post-review release)
+step2/
+private/
+A_first_pass.zip
+B_first_pass.zip
+C_hold_followups.zip
 *.zip
+
+# Local run ledgers, caches & budget databases
+runs/
+*.sqlite3
+*.sqlite3-*
+cache.db
+cache.db-*
+
+# Local drafts, historical audits & PDFs (kept outside clean team repo)
+data_audit_*/
+sprint1/
+new ideal/
+*.pdf
+findings.md
+progress.md
+task_plan.md
+execution_roadmap.md
