@@ -1,3 +1,5 @@
+> **Historical planning record.** For current results, review amendments and offline checks, see the [team guide](README.md). Do not restart these stages.
+
 # DS-GA 1011 Team Progress & Execution Workflow
 
 **Project**: *Necessary Evidence Gaps, Verification, and Evidence Repair* (`Protocol step2.9`)  

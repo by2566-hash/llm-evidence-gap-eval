@@ -77,6 +77,10 @@ RELEASE="${POS_ARGS[2]:-DeepSeek-V4-Pro}"
 MAX_USD="${POS_ARGS[3]:-8.00}"
 
 PY="python3"
+BATCH_MODULE=src.batch
+if [[ "${TRACK2_RESUME_RECORDED:-0}" == 1 ]]; then
+  BATCH_MODULE=scripts.resume_track2
+fi
 export PYTHONPATH="${ROOT}/.venv-flash/lib/python3.13/site-packages${PYTHONPATH:+:$PYTHONPATH}"
 
 TEST_CASES="step2/preview_test/blind/cases.jsonl"
@@ -280,7 +284,7 @@ PY
 
 if [[ -s "$OUT_DIR/test_all_case_ids.txt" ]]; then
   echo "=== [Stage 1/4] Main Test 5-Arm Diagnosis -> $ARM_MAIN ==="
-  "$PY" -m src.batch \
+  "$PY" -m "$BATCH_MODULE" \
     --cases "$TEST_CASES" \
     --case-ids-file "$OUT_DIR/test_all_case_ids.txt" \
     --methods direct,structured,identify_verify,certify_fixed,combined \
@@ -294,7 +298,7 @@ fi
 
 if [[ -s "$OUT_DIR/test_incomplete_ids.txt" ]]; then
   echo "=== [Stage 2/4] Paired Selector (with_gap=True) -> $ARM_MAIN (reuses sealed cache) ==="
-  "$PY" -m src.batch \
+  "$PY" -m "$BATCH_MODULE" \
     --cases "$TEST_CASES" \
     --case-ids-file "$OUT_DIR/test_incomplete_ids.txt" --repair-ids-file "$OUT_DIR/test_selector_repair_ids.txt" \
     --methods direct,structured,identify_verify,certify_fixed,combined \
@@ -307,7 +311,7 @@ if [[ -s "$OUT_DIR/test_incomplete_ids.txt" ]]; then
 
   echo "=== [Stage 3/4] Paired Selector Ablation (without-gap) -> $ARM_NO_GAP (isolated attempts/) ==="
   seed_cache_only "$ARM_MAIN" "$ARM_NO_GAP"
-  "$PY" -m src.batch \
+  "$PY" -m "$BATCH_MODULE" \
     --cases "$TEST_CASES" \
     --case-ids-file "$OUT_DIR/test_incomplete_ids.txt" --repair-ids-file "$OUT_DIR/test_selector_repair_ids.txt" \
     --methods combined \
@@ -328,7 +332,7 @@ if [[ -s "$OUT_DIR/approved_oracle.tsv" ]]; then
     [[ -z "$cid" || "$cid" == \#* ]] && continue
     for method in direct structured identify_verify certify_fixed combined; do
       if "$PY" - "$ARM_ORACLE" "$cid" "$method" "$opt_id" "$MODEL" "$RELEASE" <<'PY'
-import json, sys
+import json, os, sys
 from argparse import Namespace
 from pathlib import Path
 from src.batch import build_profile
@@ -352,20 +356,28 @@ if attempts_dir.is_dir():
     for path in sorted(attempts_dir.glob("*.json")):
         rec = json.loads(path.read_text(encoding="utf-8"))
         if (
-            rec.get("attempt_status") == "VALID"
-            and rec.get("case_id") == cid
+            rec.get("case_id") == cid
             and rec.get("method") == method
             and rec.get("profile") == profile
             and rec.get("repair_mode") == "oracle"
             and rec.get("oracle_option_id") == opt_id
         ):
-            raise SystemExit(0)
+            if rec.get("attempt_status") == "VALID":
+                raise SystemExit(0)
+            if os.environ.get("TRACK2_RESUME_RECORDED") == "1":
+                from scripts.resume_track2 import is_model_error
+                if is_model_error(rec):
+                    raise SystemExit(0)
 raise SystemExit(1)
 PY
       then
         continue
       fi
-      "$PY" -m src.cli \
+      oracle_command=("$PY" -m src.cli)
+      if [[ "$BATCH_MODULE" == scripts.resume_track2 ]]; then
+        oracle_command=("$PY" -m scripts.resume_track2 oracle)
+      fi
+      "${oracle_command[@]}" \
         --cases "$TEST_CASES" --case-id "$cid" \
         --method "$method" --revoke-only \
         --pool "$TEST_POOLS" --oracle-option-id "$opt_id" \
@@ -378,7 +390,7 @@ PY
 fi
 
 echo "=== [Stage 4a/4] Full-Doc Rule Probes (certify_fixed + revoke-only) -> $ARM_PROBES_REVOKE ==="
-"$PY" -m src.batch \
+"$PY" -m "$BATCH_MODULE" \
   --cases "$PROBE_CASES" \
   --case-ids-file "$OUT_DIR/probe_case_ids.txt" \
   --methods certify_fixed,combined \
@@ -391,7 +403,7 @@ echo "=== [Stage 4a/4] Full-Doc Rule Probes (certify_fixed + revoke-only) -> $AR
 
 echo "=== [Stage 4b/4] Full-Doc Rule Probes (allow-edit) -> $ARM_PROBES_EDIT (isolated attempts/) ==="
 seed_cache_only "$ARM_PROBES_REVOKE" "$ARM_PROBES_EDIT"
-"$PY" -m src.batch \
+"$PY" -m "$BATCH_MODULE" \
   --cases "$PROBE_CASES" \
   --case-ids-file "$OUT_DIR/probe_case_ids.txt" \
   --methods combined \

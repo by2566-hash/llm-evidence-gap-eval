@@ -1,43 +1,44 @@
-# LLM Evidence Gap Eval
+# From Missing Evidence to Supported Answers
 
-DS-GA 1011 final project. This code evaluates whether a language model can answer from supplied text, recognize missing evidence, and revise a diagnosis after receiving additional evidence.
+DS-GA 1011 · Internal team repository
 
-## Local setup
+Can a system identify a missing premise, choose the passage that supplies it, and cite enough evidence to support the resulting answer? We evaluate these decisions separately on 12 question families.
 
-Requires Python 3.11+.
+## Reproduce the reported counts
+
+From the repository root with Python 3.11 or later, run the following offline command. No key, model download or external package is needed.
+
+```bash
+python3 -B replay/reproduce.py
+```
+
+The script checks the input manifest, recomputes the tables from de-identified scoring rows, checks them against [expected.json](replay/expected.json) and prints the results. It cannot independently verify the underlying semantic labels.
+
+## Run the team test suite
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m unittest discover -s tests -q
+.venv/bin/python -B scripts/check_team.py
 ```
 
-The offline suite uses fictional examples and scripted model replies. It covers five inference methods, evidence linking, Walker actions, scoring, and budget controls. The five methods also completed first-pass diagnosis on one development input using a live model. Formal comparison follows human adjudication.
+Only dependency installation requires package access. The check runs the portable tests and result replay. Full unittest discovery additionally requires private fixtures. See [reproduction scope](docs/reproduction.md) for the exclusions and data dictionary.
 
-## Running an example
+## Read the results
 
-With your own `DEEPSEEK_API_KEY` set in the shell, the following command runs all five methods on a fictional example. It uses a local US$1 reservation ledger and writes traces under `runs/flash_demo/`. Keep that directory to carry the reservations and cache across retries.
+| Method | Strict original /12 | Strict pooled /24 | Unsupported /48 ↓ | Effective choice /12 | Supported recovery /12 |
+|---|---:|---:|---:|---:|---:|
+| Direct | 7 | 14 | 11 | 10 | 4 |
+| Structured | 10 | 20 | 3 | 11 | 5 |
+| Identify–Verify | 9 | 19 | 4 | 11 | 5 |
+| Certify Fixed | 4 | 8 | 19 | 9 | 5 |
+| Combined | 8 | 20 | 9 | 11 | 5 |
 
-```bash
-.venv/bin/python -m src.flash_pilot
-```
+The primary comparison was Combined against Certify Fixed on original gaps. Structured remains the single-call baseline. With Combined, showing the selector the report field raised effective choices from 6 to 11 and supported recoveries from 2 to 5. All three additional recoveries used reports unchanged by verification.
 
-The general CLI accepts a JSONL input whose rows contain `case_id`, `question`, and a list of numbered `sentences`. Run `.venv/bin/python -m src.cli --help` for model, method, and repair options. The general CLI makes real model calls with configured credentials.
+- [Research decisions and limits](docs/research.md)
+- [Pipeline](src/pipeline.py) and [proof closure](src/closure.py)
+- [Metrics](src/evaluation.py) and [verification traces](src/verification.py)
+- [Pre-Test protocol amendment](Pre_Test_Protocol_Amendment_20261206.md) and [historical team plan](TEAM_WORKFLOW.md)
 
-## Methods
-
-| Method | First-pass diagnosis |
-| --- | --- |
-| Direct | Decide from the question and supplied text |
-| Structured Checking | Check a flat list of necessary requirements before deciding |
-| Identify-then-Verify | Propose a diagnosis, then verify it against the text |
-| Certify-Fixed | Plan proof requirements, link evidence, and evaluate the fixed graph |
-| Combined | Plan, read, check citations with Walker, and reread unresolved gaps |
-
-The evaluation modules compare complete, incomplete, effective-repair, and ineffective-repair inputs. They track answer support and abstention along with evidence selection and recovery.
-
-## Review workflow
-
-Each reviewer gets an individual packet and sends the completed form directly to the adjudicator. Keep blind inputs, follow-up materials, answer keys, completed ratings, model traces, and credentials in local or adjudicator-controlled storage. Use this repository to discuss methods and report aggregate progress.
-
-See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md) for current project progress and the 3-round blind review workflow, and [Pre_Test_Protocol_Amendment_20261206.md](Pre_Test_Protocol_Amendment_20261206.md) for the pre-registered frozen SHA-256 artifact commitments.
+The historical plan predates the final judge decision. No new reviews or live runs are requested. Live CLI, pilot, frozen run and resume commands can incur charges. Keep private data, credentials, reviewer records and manuscript drafts out of Git. Source redistribution rights remain unresolved.

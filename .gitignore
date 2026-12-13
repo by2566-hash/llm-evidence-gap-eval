@@ -33,3 +33,14 @@ findings.md
 progress.md
 task_plan.md
 execution_roadmap.md
+
+# Owner-only working trees, drafts, review data and local credentials
+/experiments/
+/paper/
+/final_*/
+/RESEARCH_HANDOFF_*.md
+/Track3_Closeout_*.md
+*.pem
+*.key
+*.db
+*.bundle

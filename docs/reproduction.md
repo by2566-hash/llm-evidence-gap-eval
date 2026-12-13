@@ -1,0 +1,23 @@
+# Reproduction scope
+
+Run commands from the repository root. Use Python 3.11+ without optimization. The result snapshot contains only coded outcomes, counters and local numeric identifiers. The replay checks SHA-256 before computing counts and comparing the entire result to expected.json. It uses 1,000 paired draws of 12 families with replacement (seed 1011), retaining all variants in each sampled family.
+
+| File under replay/data | Rows | Interpretation |
+|---|---:|---|
+| diagnosis.csv | 240 | Five methods × 12 families × four static conditions |
+| reader.csv | 47 | Complete Combined trajectories before verification |
+| repair.csv | 132 | 60 report-conditioned, 60 Oracle and 12 Combined without report |
+| tasks.csv | 390 | 240 diagnoses, 132 repair tasks and 18 exploratory probes |
+| e11.csv | 576 | 12 families × four inputs × two models × two prompts × three repeats |
+| e12.csv | 384 | Eight families with the same factorial layout |
+
+Tables overlap. Do not sum row counts as independent observations. Family identifiers are local to a study. The task ledger includes failures and blocked tasks. Logical calls and tokens count reuse. Repeated answerer identifiers denote shared responses.
+
+In the development files A denotes the original prompt and B the study-specific intervention. G counts supported correct drafts, K counts such drafts blocked by the checklist, O counts other delivery losses and D counts delivered successes. G = D + K + O. Development strict delivery checks proof completeness and polarity. It differs from the frozen strict gap metric.
+
+## Boundaries
+
+- The snapshot supports numerical replay. Raw source passages, prompts with private inputs, live responses, judge requests, reviewer identities, blind forms and ledgers are excluded. Regrading or rerunning inference requires owner-held material.
+- The portable test runner prints all exclusions. Five test modules import packet or preview builders from step2. The priority3 dry run requires private receipts and review assets. ReviewImport in test_evaluation needs the private build workflow. The four Metrics tests in that module remain included. All original tests are retained for owner environments.
+- The historical frozen shell entry and Track 2 resume helper are owner tools for a specific run. They need the original workspace and can issue paid requests. Never run them as a checkout smoke test.
+- Keep historical protocol files intact. They describe the original plan and can contain machine-local paths. This is an internal team snapshot. Do not make the repository public without a separate rights and privacy review.
