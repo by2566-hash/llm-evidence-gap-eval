@@ -9,7 +9,7 @@
 
 ## 1. Locked Frozen Artifact Checksums (SHA-256)
 
-All eight frozen Test/Probe inputs and reviewer packets are enforced programmatically by [run_frozen_test.sh](file:///Users/yubo/Documents/nlp%201011/final%20project%5D/scripts/run_frozen_test.sh) (Pre-flight Gate 1) against [frozen_manifest.json](file:///Users/yubo/Documents/nlp%201011/final%20project%5D/step2/preview_test/owner/frozen_manifest.json) (`8d1219a055c547e0136b79ae3d1b0a1dc8d4b77520b8011b2cb6e1bffdd5a0ed`):
+All eight frozen Test/Probe inputs and reviewer packets are enforced programmatically by [run_frozen_test.sh](scripts/run_frozen_test.sh) (Pre-flight Gate 1) against `frozen_manifest.json` (held privately) (`8d1219a055c547e0136b79ae3d1b0a1dc8d4b77520b8011b2cb6e1bffdd5a0ed`):
 
 | Artifact | Path | Bytes | SHA-256 |
 | :--- | :--- | :---: | :--- |

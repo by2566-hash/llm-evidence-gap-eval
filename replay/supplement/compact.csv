@@ -1,0 +1,7 @@
+model,arm,inputs,logical_calls,logical_tokens,mean_tokens,p95_tokens,errors,action_correct,recovery_n,proxy_recovered
+Pro,combined,32,114,152939,4779,6880,2,24,8,6
+Pro,compact,32,50,58054,1814,2437,3,28,8,6
+Pro,structured,32,32,41045,1283,1483,2,29,8,7
+Flash,combined,32,109,145221,4538,9868,19,12,8,4
+Flash,compact,32,51,55542,1736,2306,1,30,8,7
+Flash,structured,32,32,40060,1252,1432,2,30,8,7

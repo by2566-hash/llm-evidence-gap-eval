@@ -1,0 +1,3 @@
+Identify the answer submitted in candidate.answer. For answer_correct, when applicable, compare that submitted answer with the acceptable reference answers and their required conditions. For answer_supported, check whether the candidate's actual citations jointly establish that same submitted answer.
+
+If candidate.explanation reaches a different conclusion, identify the discrepancy in the justification. Keep candidate.answer as the target for both judgments. Determine correctness and citation support separately.

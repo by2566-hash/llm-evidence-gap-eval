@@ -1,44 +1,68 @@
-# From Missing Evidence to Supported Answers
+# Do LLMs Know What Evidence They Need?
 
-DS-GA 1011 · Internal team repository
+**From Evidence Gap Diagnosis to Supported Answers**
 
-Can a system identify a missing premise, choose the passage that supplies it, and cite enough evidence to support the resulting answer? We evaluate these decisions separately on 12 question families.
+Bo Yu · Yiang Xu · Yexiang Tao · NYU DS-GA 1011
 
-## Reproduce the reported counts
+A model can ask for exactly the missing fact and pick the passage containing it, yet still fail to support its answer. We followed ten such cases for a single-call checklist. Four answers were correct and fully cited. Three gave the right answer but omitted a necessary citation. In the other three, the model still abstained.
 
-From the repository root with Python 3.11 or later, run the following offline command. No key, model download or external package is needed.
+[Reproduction guide](docs/reproduction.md) · [Data & provenance](docs/data.md) · [Research decisions](docs/research.md) · [Scoring tables](replay/README.md)
 
-```bash
-python3 -B replay/reproduce.py
-```
+## Reproduce the results locally
 
-The script checks the input manifest, recomputes the tables from de-identified scoring rows, checks them against [expected.json](replay/expected.json) and prints the results. It cannot independently verify the underlying semantic labels.
-
-## Run the team test suite
+From a fresh checkout, use Python 3.11+ with assertions enabled. No API key, GPU, external downloads or installed packages are required for the numerical checks.
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -B scripts/check_team.py
+git clone https://github.com/by2566-hash/llm-evidence-gap-eval.git
+cd llm-evidence-gap-eval
+python3 -B scripts/check_release.py
 ```
 
-Only dependency installation requires package access. The check runs the portable tests and result replay. Full unittest discovery additionally requires private fixtures. See [reproduction scope](docs/reproduction.md) for the exclusions and data dictionary.
+The check verifies the manifest, recomputes metrics and family-level intervals from anonymous rows, and checks paired and supplementary analyses. See [expected output](replay/expected.json). The six tables contain frozen **ratings**. Recreating raw generations or independently evaluating the citations requires additional restricted inputs. Live experiment scripts can incur charges. No live command is part of this quickstart.
 
-## Read the results
+## What the experiment measures
 
-| Method | Strict original /12 | Strict pooled /24 | Unsupported /48 ↓ | Effective choice /12 | Supported recovery /12 |
-|---|---:|---:|---:|---:|---:|
-| Direct | 7 | 14 | 11 | 10 | 4 |
-| Structured | 10 | 20 | 3 | 11 | 5 |
-| Identify–Verify | 9 | 19 | 4 | 11 | 5 |
-| Certify Fixed | 4 | 8 | 19 | 9 | 5 |
-| Combined | 8 | 20 | 9 | 11 | 5 |
+We evaluated DeepSeek-V4-Pro on 12 multi-hop families. Each has four evidence conditions. Only the original incomplete input enters runtime repair. A system commits its answer or gap report before seeing the four options. The answerer receives the question and augmented evidence without the gap report.
 
-The primary comparison was Combined against Certify Fixed on original gaps. Structured remains the single-call baseline. With Combined, showing the selector the report field raised effective choices from 6 to 11 and supported recoveries from 2 to 5. All three additional recoveries used reports unchanged by verification.
+```mermaid
+flowchart TD
+  Q["Question and evidence"] --> D["Diagnosis"]
+  D --> S["Seal and verify digest"]
+  S --> M["Score all four conditions"]
+  S --> P["Original incomplete only · open pool"]
+  P --> W["Selector with report field"]
+  P --> N["Selector without field · Combined"]
+  P --> O["Oracle supplies effective option"]
+  W --> H["Append one passage"]
+  N --> H
+  O --> H
+  H --> A["Shared answerer"]
+  A --> R["Check submitted answer and citations"]
+```
 
-- [Research decisions and limits](docs/research.md)
-- [Pipeline](src/pipeline.py) and [proof closure](src/closure.py)
-- [Metrics](src/evaluation.py) and [verification traces](src/verification.py)
-- [Pre-Test protocol amendment](Pre_Test_Protocol_Amendment_20261206.md) and [historical team plan](TEAM_WORKFLOW.md)
+| Method | Strict original /12 | Strict both /24 | Unsupported ↓ /48 | Correct & supported /24 | Selected /12 | Recovered /12 | Diagnosis tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Direct | 7 | 14 | 11 | 10 | 10 | 4 | 100,565 |
+| Structured | 10 | 20 | 3 | 20 | 11 | 5 | 114,044 |
+| Identify–Verify | 9 | 19 | 4 | 12 | 11 | 5 | 211,206 |
+| Certify Fixed | 4 | 8 | 19 | 14 | 9 | 5 | 162,961 |
+| Combined | 8 | 20 | 9 | 16 | 11 | 5 | 343,440 |
 
-The historical plan predates the final judge decision. No new reviews or live runs are requested. Live CLI, pilot, frozen run and resume commands can incur charges. Keep private data, credentials, reviewer records and manuscript drafts out of Git. Source redistribution rights remain unresolved.
+Strict identification requires abstention, full gap coverage and no redundant requests. Both includes distractor repairs. The supported answer column uses sufficient inputs. Recovery requires effective selection, a correct answer and adequate formal citations. Logical tokens count cache reuse. Execution failures stay in denominators.
+
+- **Diagnosis.** The planned contrast was Combined versus Certify Fixed on the original gaps. The difference was +33.3 percentage points (paired 95% interval 0 to 66.7).
+- **Verification.** Walker corrected 9 of 47 observed diagnoses. Seven changes occurred on distractor repairs that never entered selection. None of the 22 rereads changed the diagnosis.
+- **Repair.** Showing the report field raised selection from 6/12 to 11/12 and recovery from 2/12 to 5/12. The respective intervals for the changes were 0 to 75 and 0 to 50 points. Oracle also recovered 5/12. Across methods, 52 effective choices shared 12 answerer requests. All three gained recoveries followed reports Walker left unchanged.
+
+We kept **Structured + V0**, the existing selector and the shared answerer. This retrospective engineering choice has no independent generalization result. The small sample, cached answers and an exception to the judge calibration rule limit inference.
+
+## Read the implementation
+
+| Question | Entry points |
+|---|---|
+| How are plans checked and diagnoses sealed? | [Pipeline](src/pipeline.py), [closure](src/closure.py), [contracts](src/contracts.py), [storage](src/storage.py) |
+| How is support scored? | [Evaluation](src/evaluation.py), [stage comparisons](src/verification.py), [judge routing](replay/luna_routing.py), [answer instruction](replay/answer_instruction.txt) |
+| Which results can I recompute? | [Main replay](replay/reproduce.py), [paired checks](replay/paired_checks.py), [supplement](replay/supplement_checks.py) |
+| What changed after design? | [Frozen amendment](Pre_Test_Protocol_Amendment_20261206.md), [decisions and limitations](docs/research.md) |
+
+The earlier [team workflow](TEAM_WORKFLOW.md) describes the original plan. The formal judge was GPT-6-Luna A with a documented calibration exception. The GPT-4o default in the historical code does not identify the judge used for the final scores.

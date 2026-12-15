@@ -1,0 +1,5 @@
+model,arm,inputs,errors,insufficient,answered_insufficient,proxy_recovered,recovery_n
+flash,structured,54,11,36,0,11,18
+flash,logic,54,30,36,7,10,18
+pro,logic,54,27,36,4,10,18
+pro,structured,54,12,36,0,15,18

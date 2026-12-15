@@ -191,39 +191,71 @@ def replay():
         sub = [r for r in rr if r["condition"] == condition]
         at = lambda x: C[x["family"], condition]
         results["stages"][condition] = dict(
-            n=len(sub), initial=sum(map(joint, sub)),
+            n=len(sub),
+            initial=sum(map(joint, sub)),
             after=sum(joint(at(r)) for r in sub),
-            withdrawn=sum(r["action"] == "ANSWER" and at(r)["action"] == "ABSTAIN" for r in sub),
-            improved_reports=sum(not joint(r) and r["action"] == "ABSTAIN" and strict(at(r)) for r in sub))
-    for changed in (0,1):
+            withdrawn=sum(
+                r["action"] == "ANSWER" and at(r)["action"] == "ABSTAIN" for r in sub
+            ),
+            improved_reports=sum(
+                not joint(r) and r["action"] == "ABSTAIN" and strict(at(r)) for r in sub
+            ),
+        )
+    for changed in (0, 1):
         ids = [i for i in orig if orig[i]["report_changed"] == changed]
         results["changed_" + str(changed)] = dict(
-            families=len(ids), hit_gains=sum(hit(incl[i]) and not hit(omit[i]) for i in ids),
+            families=len(ids),
+            hit_gains=sum(hit(incl[i]) and not hit(omit[i]) for i in ids),
             hit_losses=sum(hit(omit[i]) and not hit(incl[i]) for i in ids),
             recovery_gains=sum(rec(incl[i]) and not rec(omit[i]) for i in ids),
-            recovery_losses=sum(rec(omit[i]) and not rec(incl[i]) for i in ids))
-    ids = {x["family"] for x in d if x["condition"]=="incomplete" and x["method"]=="structured" and strict(x)}
-    matched = [x for x in main if x["method"]=="structured" and x["family"] in ids]
+            recovery_losses=sum(rec(omit[i]) and not rec(incl[i]) for i in ids),
+        )
+    ids = {
+        x["family"]
+        for x in d
+        if x["condition"] == "incomplete" and x["method"] == "structured" and strict(x)
+    }
+    matched = [x for x in main if x["method"] == "structured" and x["family"] in ids]
     results["structured_strict_subset"] = dict(
-        n=len(matched), hits=sum(map(hit,matched)), correct=count(matched,"correct"),
-        recovered=sum(map(rec,matched)), abstained=sum(x["action"]=="ABSTAIN" for x in matched))
-    results["main_hit_answerer"] = dict(calls=sum(r["answerer"] for r in main if hit(r)),
-                                        reused=sum(r["reuse"] for r in main if hit(r)))
-    results["recovered_families"] = {m: sorted(r["family"] for r in main if r["method"]==m and rec(r)) for m in T}
-    results["by_arm"] = {k:dict(Counter(t["status"] for t in tasks if t["arm"]==k))
-                         for k in sorted({t["arm"] for t in tasks})}
+        n=len(matched),
+        hits=sum(map(hit, matched)),
+        correct=count(matched, "correct"),
+        recovered=sum(map(rec, matched)),
+        abstained=sum(x["action"] == "ABSTAIN" for x in matched),
+    )
+    results["main_hit_answerer"] = dict(
+        calls=sum(r["answerer"] for r in main if hit(r)),
+        reused=sum(r["reuse"] for r in main if hit(r)),
+    )
+    results["recovered_families"] = {
+        m: sorted(r["family"] for r in main if r["method"] == m and rec(r)) for m in T
+    }
+    results["by_arm"] = {
+        k: dict(Counter(t["status"] for t in tasks if t["arm"] == k))
+        for k in sorted({t["arm"] for t in tasks})
+    }
     for study, n in [("e11", 576), ("e12", 384)]:
         dev = load(study, n)
         assert all(x["G"] == x["D"] + x["K"] + x["O"] for x in dev)
         results[study] = {}
         for model in ("pro", "flash"):
-            by_arm = {arm:{(x["family"], x["variant"], x["rep"]):x for x in dev
-                           if x["model"] == model and x["arm"] == arm} for arm in ("A","B")}
-            a,b = by_arm["A"],by_arm["B"]
-            assert a.keys()==b.keys() and len(a)==n//4
-            results[study][model + "_changes"] = {k:dict(
-                increased=sum(bool(b[i][k]) and not a[i][k] for i in a),
-                decreased=sum(bool(a[i][k]) and not b[i][k] for i in a)) for k in ("D","error","overrefusal")}
+            by_arm = {
+                arm: {
+                    (x["family"], x["variant"], x["rep"]): x
+                    for x in dev
+                    if x["model"] == model and x["arm"] == arm
+                }
+                for arm in ("A", "B")
+            }
+            a, b = by_arm["A"], by_arm["B"]
+            assert a.keys() == b.keys() and len(a) == n // 4
+            results[study][model + "_changes"] = {
+                k: dict(
+                    increased=sum(bool(b[i][k]) and not a[i][k] for i in a),
+                    decreased=sum(bool(a[i][k]) and not b[i][k] for i in a),
+                )
+                for k in ("D", "error", "overrefusal")
+            }
             for arm in ("A", "B"):
                 sub = [r for r in dev if r["model"] == model and r["arm"] == arm]
                 results[study][model + arm] = {

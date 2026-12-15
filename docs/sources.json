@@ -1,0 +1,28 @@
+{
+  "2wiki-cache": {
+    "filename": "twowiki_mirror.json",
+    "sha256": "33533ad0fa6fc8ab78c36f9e26b7ab25967f11905bf439e763f6a7a1fcc9337c",
+    "project": "https://github.com/Alab-NII/2wikimultihop",
+    "mirror": "https://github.com/thaitri2005/Secure-O-G-LLM-and-Knowledge-Graph",
+    "mirror_blob": "4742189c8a1359b1e741af1a5ec30c8f4c458b1c",
+    "scope": "30-record local subset only"
+  },
+  "musique": {
+    "filename": "musique_full_v1.0_dev.jsonl",
+    "sha256": "8cab31d56a3a1c4ef491b205a8dab3f1ac9c66e472098c6cf1de4e20294f7a4a",
+    "project": "https://github.com/StonyBrookNLP/musique",
+    "source": "https://huggingface.co/datasets/bdsaglam/musique/blob/3a67faebdd0ab06d1cdaec4bdebc5bba90ad2062/musique_full_v1.0_dev.jsonl"
+  },
+  "conditional-train": {
+    "filename": "conditional_train_full.json",
+    "sha256": "2976f448bad58efd747c5b7b4127fb3ad7a4834f760e9022c06a86536618bc2d",
+    "project": "https://github.com/haitian-sun/ConditionalQA",
+    "git_blob": "7b95c03bb8d0164c38bc345e4c786ab0c3f15b33"
+  },
+  "conditional-documents": {
+    "filename": "conditional_docs_full.json",
+    "sha256": "1c977c1b14738b9ce1e53336c5abf3b3de34b72ee24985e7de6d8fae30856c59",
+    "project": "https://github.com/haitian-sun/ConditionalQA",
+    "git_blob": "200464ae6568ee6bf6ce3324485be07d6d678b8a"
+  }
+}
