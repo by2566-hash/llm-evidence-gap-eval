@@ -1,0 +1,45 @@
+{
+  "scope": "Public aggregate excerpt of the post hoc frozen Test audit. Counts cover runtime repair. Verification tracks Combined before selection. No response IDs, cache keys or text.",
+  "counts": {
+    "main_with_gap": {
+      "planned": 60,
+      "status_VALID": 56,
+      "effective_calls": 52,
+      "cache_hits": 40,
+      "status_ERROR": 1,
+      "status_BLOCKED": 3,
+      "distinct_effective_keys": 12
+    },
+    "selector_without_gap": {
+      "planned": 12,
+      "status_VALID": 12,
+      "effective_calls": 6,
+      "cache_hits": 6,
+      "distinct_effective_keys": 6
+    },
+    "oracle_recovery": {
+      "planned": 60,
+      "status_VALID": 57,
+      "effective_calls": 57,
+      "cache_hits": 57,
+      "status_BLOCKED": 3,
+      "distinct_effective_keys": 12
+    }
+  },
+  "verification": {
+    "incomplete": {
+      "valid": 12,
+      "initial_answers": 4,
+      "withdrawn": 1,
+      "fixes": 2,
+      "report_only": 1
+    },
+    "repair-ineffective": {
+      "valid": 12,
+      "initial_answers": 6,
+      "withdrawn": 6,
+      "fixes": 7,
+      "report_only": 1
+    }
+  }
+}

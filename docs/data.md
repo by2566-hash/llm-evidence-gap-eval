@@ -1,42 +1,50 @@
-# Reproduction scope
+# Data and provenance
 
-Run `python3 -B scripts/check_release.py` for offline checks (standard library). The [source register](data.md) is optional. To run the model-free implementation tests in a fresh environment:
+## What downloads are necessary?
+
+None for the [numerical replay](../replay/README.md). It uses anonymous outcome tables already in Git. These identifiers work within each study only. The table rows do not contain the original questions or answer keys.
+
+For source-level research, obtain the materials under the applicable upstream terms. This project has no verified redistribution grant for the original text. The links and digests below document the sources used. We do not redistribute a substitute corpus.
+
+| Source | Recorded version and scope | Use |
+|---|---|---|
+| [2WikiMultiHopQA](https://github.com/Alab-NII/2wikimultihop) | A 30-record local subset from a [development mirror](https://github.com/thaitri2005/Secure-O-G-LLM-and-Knowledge-Graph/blob/8060ac8cebb1153d7b8318659ac53ff030ab4cad/explorations/kg-builder/data/benchmarks/2wiki/2wiki_30.json). The cache digest applies only to that subset. | Six Test families. Same-article distractors and sentence windows, up to 28 spans. |
+| [MuSiQue](https://github.com/StonyBrookNLP/musique) | [MuSiQue-Full v1.0 dev at the recorded revision](https://huggingface.co/datasets/bdsaglam/musique/blob/3a67faebdd0ab06d1cdaec4bdebc5bba90ad2062/musique_full_v1.0_dev.jsonl). The answerable-only file is different. | Six Test families. Keep the source's 20 paragraphs before constructing variants and selecting distractors. Up to 55 spans. |
+| [ConditionalQA](https://github.com/haitian-sun/ConditionalQA) | v1_0 [training questions](https://github.com/haitian-sun/ConditionalQA/blob/77bd295952daf415548b3244db10880d3d55cfe0/v1_0/train.json) and [documents](https://github.com/haitian-sun/ConditionalQA/blob/77bd295952daf415548b3244db10880d3d55cfe0/v1_0/documents.json). See [recorded identifiers](sources.json). | Three separate rule-probe families with complete documents. Six inputs, 18 method tasks. No model training. |
+
+The SHA-256 values in [sources.json](sources.json) were checked against the local research files. For an independently obtained file, run `python3 scripts/check_source.py musique /path/to/musique_full_v1.0_dev.jsonl`. Use `conditional-train` or `conditional-documents` for the other full files. The verifier only reads the specified file. A digest match establishes byte identity, not permission to redistribute.
+
+### Verifying the 2Wiki subset
+
+The mirror file is `2wiki_30.json`. The local cache contains the same 30 records in the same order, with different JSON formatting. The register records the downloaded bytes under `upstream_sha256` and the formatted cache under `sha256`. Neither digest applies to the full 2WikiMultiHopQA development split. To check a downloaded copy from the repository root, use Python 3.11+:
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -B scripts/check_team.py
-.venv/bin/python -B -m benchmark.demo
-.venv/bin/python -B scripts/check_experiments.py
+python3 -B - /path/to/2wiki_30.json <<'PYTHON'
+import hashlib, json, sys
+from pathlib import Path
+
+r = json.loads(Path("docs/sources.json").read_bytes())["2wiki-cache"]
+raw = Path(sys.argv[1]).read_bytes()
+if hashlib.sha256(raw).hexdigest() != r["upstream_sha256"]:
+    raise SystemExit("Mirror SHA-256 mismatch")
+records = json.loads(raw)
+cache = (json.dumps(records, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+if len(records) != 30 or hashlib.sha256(cache).hexdigest() != r["sha256"]:
+    raise SystemExit("Cache SHA-256 mismatch")
+print("Verified 30 records and both encodings")
+PYTHON
 ```
 
-The extended checks target macOS or Linux (the historical runners use fcntl). The two runners cover 66 and 39 tests respectively. The latter runs four groups with stub providers, blocks outbound connections and checks the E11 and E12 plan digests against the archived hashes. The test output includes simulated usage and budgets. It does not bill an account. The demo uses a temporary directory and a fictional example.
+For an existing formatted cache use `python3 -B scripts/check_source.py 2wiki-cache /path/to/twowiki_mirror.json`. The pinned links identify accessible copies of the recorded files. They do not date the original download.
 
-Use the scoped runners for this snapshot. The full historical test collection expects private local assets.
+## Constructing the evaluation
 
-Run commands from the repository root. Use Python 3.11+ without optimization. The result snapshot contains only coded outcomes, counters and local numeric identifiers. The replay checks SHA-256 before computing counts and comparing the entire result to expected.json. It uses 1,000 paired draws of 12 families with replacement (seed 1011), retaining all variants in each sampled family.
+1. Screen for an isolatable necessary premise, ambiguity, alternative proofs and overlap with development sources. The protocol used six development families and separate probe inputs.
+2. Construct complete, incomplete, effective-repair and ineffective-repair views. Removing one fact must prevent recovery from visible text alone. The two static repairs shuffle evidence. The runtime repair appends to the original text.
+3. Balance the effective option across four slots, three families per slot. Check surface shortcuts and cross-family leakage. Review the gap, choice and variants separately before committing the reference.
+4. Verify the sealed diagnosis before exposing options. Preserve all failures, blocked dependencies and cache identities. Grade answers and submitted citations separately.
 
-| File under replay/data | Rows | Interpretation |
-|---|---:|---|
-| diagnosis.csv | 240 | Five methods × 12 families × four static conditions |
-| reader.csv | 47 | Complete Combined trajectories before verification |
-| repair.csv | 132 | 60 report-conditioned, 60 Oracle and 12 Combined without report |
-| tasks.csv | 390 | 240 diagnoses, 132 repair tasks and 18 exploratory probes |
-| e11.csv | 576 | 12 families × four inputs × two models × two prompts × three repeats |
-| e12.csv | 384 | Eight families with the same factorial layout |
-
-Tables overlap. Do not sum row counts as independent observations. Family identifiers are local to a study. The task ledger includes failures and blocked tasks. Logical calls and tokens count reuse. In the repair table, answerer and reuse are flags. Match the family and effective selection to study shared outcomes.
-
-In the development files A denotes the original prompt and B the study-specific intervention. G counts supported correct drafts, K counts such drafts blocked by the checklist, O counts other delivery losses and D counts delivered successes. G = D + K + O. Development strict delivery checks proof completeness and polarity. It differs from the frozen strict gap metric.
-
-## Boundaries
-
-- The snapshot supports numerical replay. Raw source passages, prompts with private inputs, live responses, judge requests, reviewer identities, blind forms and ledgers are excluded. Regrading or rerunning inference requires owner-held material.
-- The portable test runner prints all exclusions. Five test modules import packet or preview builders from step2. The priority3 dry run requires private receipts and review assets. ReviewImport in test_evaluation needs the private build workflow. The four Metrics tests in that module remain included. All original tests are retained for owner environments.
-- The development runner omits two source-archive checks and eight interruption tests tied to historical receipts. Its plan checks reconstruct 288 E11 pairs and 192 E12 pairs. They do not repeat generation or semantic review.
-- Scripts outside these entry points may require owner-only modules, including repeat for the Luna workflow and intake for AI review. Historical protocols are retained byte for byte for plan checks. Local archive paths in those files do not designate downloadable resources.
-- The historical frozen shell entry and Track 2 resume helper are owner tools for a specific run. They need the original workspace and can issue paid requests. Never run them as a checkout smoke test.
-- Keep historical protocol files intact. They describe the original plan and can contain machine-local paths. The public release omits source text, private snapshots and review materials. Keep them outside the public checkout.
+See the [pre-Test amendment](../Pre_Test_Protocol_Amendment_20261206.md). Source downloads alone cannot regenerate the exact benchmark. Manual curation, private mappings, approvals, cached responses, semantic reviews and grading receipts remain outside Git. A new selection or a fresh generation constitutes a different study. The two synthetic development panels use their own families and do not expand the Test denominator.
 
 ## Inspect construction without a dataset download
 

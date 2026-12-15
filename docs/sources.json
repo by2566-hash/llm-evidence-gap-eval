@@ -5,7 +5,9 @@
     "project": "https://github.com/Alab-NII/2wikimultihop",
     "mirror": "https://github.com/thaitri2005/Secure-O-G-LLM-and-Knowledge-Graph",
     "mirror_blob": "4742189c8a1359b1e741af1a5ec30c8f4c458b1c",
-    "scope": "30-record local subset only"
+    "scope": "30-record local subset only",
+    "source": "https://github.com/thaitri2005/Secure-O-G-LLM-and-Knowledge-Graph/blob/8060ac8cebb1153d7b8318659ac53ff030ab4cad/explorations/kg-builder/data/benchmarks/2wiki/2wiki_30.json",
+    "upstream_sha256": "748f9494c54378234da34fea8ac165c8937c8fcf4523404eebf518f22b8825c5"
   },
   "musique": {
     "filename": "musique_full_v1.0_dev.jsonl",
@@ -17,12 +19,14 @@
     "filename": "conditional_train_full.json",
     "sha256": "2976f448bad58efd747c5b7b4127fb3ad7a4834f760e9022c06a86536618bc2d",
     "project": "https://github.com/haitian-sun/ConditionalQA",
-    "git_blob": "7b95c03bb8d0164c38bc345e4c786ab0c3f15b33"
+    "git_blob": "7b95c03bb8d0164c38bc345e4c786ab0c3f15b33",
+    "source": "https://github.com/haitian-sun/ConditionalQA/blob/77bd295952daf415548b3244db10880d3d55cfe0/v1_0/train.json"
   },
   "conditional-documents": {
     "filename": "conditional_docs_full.json",
     "sha256": "1c977c1b14738b9ce1e53336c5abf3b3de34b72ee24985e7de6d8fae30856c59",
     "project": "https://github.com/haitian-sun/ConditionalQA",
-    "git_blob": "200464ae6568ee6bf6ce3324485be07d6d678b8a"
+    "git_blob": "200464ae6568ee6bf6ce3324485be07d6d678b8a",
+    "source": "https://github.com/haitian-sun/ConditionalQA/blob/77bd295952daf415548b3244db10880d3d55cfe0/v1_0/documents.json"
   }
 }
