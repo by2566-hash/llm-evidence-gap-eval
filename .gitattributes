@@ -1,1 +1,3 @@
 replay/** text eol=lf
+experiments/** text eol=lf
+experiments/structured_repair_dev/PROTOCOL.md whitespace=-blank-at-eof

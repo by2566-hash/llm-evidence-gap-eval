@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "Please cite this software and identify the commit used for your analysis."
+type: software
+title: "Do LLMs Know What Evidence They Need? From Evidence Gap Diagnosis to Supported Answers"
+authors:
+  - family-names: Yu
+    given-names: Bo
+  - family-names: Xu
+    given-names: Yiang
+  - family-names: Tao
+    given-names: Yexiang
+repository-code: "https://github.com/by2566-hash/llm-evidence-gap-eval"
